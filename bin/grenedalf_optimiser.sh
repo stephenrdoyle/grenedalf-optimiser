@@ -88,7 +88,24 @@ source "$CONFIG"
 
 : "${REF:?set REF in the config}" "${FAI:?set FAI}" "${OUT:?set OUT}"
 [[ -n "${POOL_SIZE:-}${POOL_SIZES:-}" ]] || { echo "set POOL_SIZE (or POOL_SIZES) in the config" >&2; exit 1; }
-[[ ${#BAMS[@]} -gt 0 ]] || { echo "set BAMS=(...) in the config" >&2; exit 1; }
+# The pools: BAMS=(...) if set; else the files listed in BAM_LIST (one per line, relative
+# paths taken from BAM_DIR, # comments and blank lines ignored); else every *.bam in BAM_DIR
+if [[ -z "${BAMS+x}" || ${#BAMS[@]} -eq 0 ]]; then
+    BAMS=()
+    if [[ -n "${BAM_LIST:-}" ]]; then
+        [[ -s "$BAM_LIST" ]] || { echo "BAM_LIST=$BAM_LIST not found or empty" >&2; exit 1; }
+        while read -r b _; do
+            [[ -z "$b" || $b == \#* ]] && continue
+            [[ $b == /* || -z "${BAM_DIR:-}" ]] || b=$BAM_DIR/$b
+            BAMS+=("$b")
+        done < "$BAM_LIST"
+    elif [[ -n "${BAM_DIR:-}" ]]; then
+        shopt -s nullglob
+        BAMS=("$BAM_DIR"/*.bam)
+        shopt -u nullglob
+    fi
+    [[ ${#BAMS[@]} -gt 0 ]] || { echo "set BAM_DIR (every .bam in it), BAM_LIST (a file of BAM paths) or BAMS=(...) in the config" >&2; exit 1; }
+fi
 REGION=${REGION:-${PILOT_REGION:-}}   # PILOT_REGION: older configs
 
 # Older configs named contigs by regex (X_REGEX, MITO_REGEX): turn those into name lists

@@ -10,9 +10,8 @@ LSF_MEM=32000
 PROJECT=/nfs/users/nfs_s/sd21/lustre_link/haemonchus_contortus/project_eprinomectin-resistance
 REF=$PROJECT/01_references/haemonchus_contortus.PRJEB506.WBPS18.genomic.fa
 FAI=$REF.fai
-BAM_DIR=/path/to/bams                 # <- the directory run_grenedalf.sh was run from
-BAMS=("$BAM_DIR"/ARA_L3.bam "$BAM_DIR"/BET_L3.bam "$BAM_DIR"/BUN_L3.bam
-      "$BAM_DIR"/CHI_L3.bam "$BAM_DIR"/LUC_L3.bam "$BAM_DIR"/MOU_L3.bam)
+BAM_DIR=/path/to/bams                 # <- the directory run_grenedalf.sh was run from; every .bam in it is a pool
+BAM_LIST=                             # or a file of BAM names, one per line, if BAM_DIR holds other BAMs
 OUT=$PROJECT/grenedalf_optimiser_out
 THREADS=8
 

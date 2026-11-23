@@ -4,9 +4,9 @@
 REF_DIR=/nfs/users/nfs_s/sd21/lustre_link/haemonchus_contortus/project_eprinomectin-resistance/01_references
 REF=$REF_DIR/haemonchus_contortus.PRJEB506.WBPS18.genomic.fa
 FAI=$REF.fai
-BAM_DIR=/path/to/bams
-BAMS=("$BAM_DIR"/ARA_L3.bam "$BAM_DIR"/BET_L3.bam "$BAM_DIR"/BUN_L3.bam
-      "$BAM_DIR"/CHI_L3.bam "$BAM_DIR"/LUC_L3.bam "$BAM_DIR"/MOU_L3.bam)
+BAM_DIR=/path/to/bams                 # every .bam in it is a pool, named after the file
+BAM_LIST=                             # or a file of BAM paths, one per line (relative to BAM_DIR)
+# BAMS=("$BAM_DIR"/ARA_L3.bam "$BAM_DIR"/BET_L3.bam ...)   # or name them here
 OUT=grenedalf_optimiser_out
 THREADS=8
 
