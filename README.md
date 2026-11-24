@@ -215,7 +215,8 @@ These depend on grenedalf behaviour that could not be tested here (written again
   sex ratio is known from the design, set `MALE_FRACTION` (for example 0.5): the known value
   then sets the X pool size, and the report flags pools whose X depth does not match it.
 - The pools are every `.bam` in `BAM_DIR`; or, for a subset, the files listed in `BAM_LIST`
-  (one path per line, relative to `BAM_DIR`; `#` comments allowed) or in `BAMS=(...)`. Pool names are taken from the BAM file names without the extension, as grenedalf
+  (one path per line, or rows such as `sample_id,/path/to/x.bam` from which the `.bam` field
+  is used; header and `#` lines skipped; relative paths are taken from `BAM_DIR`) or in `BAMS=(...)`. Pool names are taken from the BAM file names without the extension, as grenedalf
   names samples. They must match the column prefixes in grenedalf's tables.
 
 ## Limits
