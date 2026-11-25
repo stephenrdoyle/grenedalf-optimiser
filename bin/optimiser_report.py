@@ -369,8 +369,8 @@ def section_summary(P, out_dir):
             tiles.append(tile("Minimum allele count", mc, "reads supporting an allele"))
     if win:
         tiles.append(tile("Window", bp(win['WINDOW']), f"stride {bp(win['STRIDE'])}"))
-    if ld.get("LD_D10", "NA") != "NA":
-        tiles.append(tile("Linkage scale", bp(ld['LD_D10']), f"90% decay; half at {bp(ld['LD_D50'])}"))
+    if ld.get("LD_D20", "NA") != "NA":
+        tiles.append(tile("Linkage scale", bp(ld['LD_D20']), f"80% decay; half at {bp(ld['LD_D50'])}"))
     if runs["fst"] and runs["diversity"] == runs["fst"]:
         tiles.append(tile("Grid choice", runs["fst"].replace("_", " "), "for diversity and FST"))
     else:
@@ -382,6 +382,9 @@ def section_summary(P, out_dir):
     thr = read_tsv(f"{P}.depth_thresholds.tsv")
     if thr is not None:
         rows = []
+        mito_tab = read_tsv(f"{P}.mito.tsv")
+        mito_ratio = (mito_tab.set_index("pool")["ratio_to_A"]
+                      if mito_tab is not None and {"pool", "ratio_to_A"} <= set(mito_tab.columns) else None)
         for pool, g in thr.groupby("pool", sort=False):
             g = g.set_index("class")
             r = {"pool": pool}
@@ -404,6 +407,8 @@ def section_summary(P, out_dir):
                         r[f"{lab}: kept (diversity)"] = kept(dms["diversity"], c, "diversity")
             if "n_eff_at_median" in g and "A" in g.index:
                 r["n_eff (autosomes)"] = g.loc["A", "n_eff_at_median"]
+            if mito_ratio is not None and pool in mito_ratio.index and pd.notna(mito_ratio[pool]):
+                r["mito / autosome depth"] = f"{float(mito_ratio[pool]):.1f}×"
             rows.append(r)
         mp = read_params(os.path.join(out_dir, "params.sh")) if out_dir else {}
         lo_key = "FST_MIN_DEPTH" if "FST_MIN_DEPTH" in mp else "MIN_DEPTH"
@@ -428,7 +433,12 @@ def section_summary(P, out_dir):
         body += ("<h3>Depth bounds per pool</h3>"
                  "<p>grenedalf has a single depth filter for all pools, so each pool's own range is applied as a "
                  f"mask: {how}.{glob} n_eff is the number of chromosomes effectively sampled at that depth from a pool of "
-                 f"that size; depth well beyond the pool size adds little.{cost}</p>" + plain_table(pd.DataFrame(rows)))
+                 f"that size; depth well beyond the pool size adds little."
+                 + (" mito / autosome depth is the median mitochondrial depth over the median autosomal depth: "
+                    "mitochondrial copy number per cell, which varies with tissue, life stage and DNA "
+                    "extraction, so a pool far from the others may have been prepared or sequenced differently."
+                    if mito_ratio is not None else "")
+                 + f"{cost}</p>" + plain_table(pd.DataFrame(rows)))
 
     cmd_path = os.path.join(out_dir, "grenedalf_commands.sh") if out_dir else ""
     if cmd_path and os.path.exists(cmd_path):
@@ -1007,7 +1017,7 @@ def section_ld(P):
              xlabel="distance between SNPs (bp)", ylabel="mean r² across pools", yfmt=lambda v: f"{v:.2f}")
     if np.isfinite(base):
         p.hline(base, f"unlinked baseline {base:.3f}", anchor="start")
-    for key, lab, anchor in (("LD_D50", "50% decay", "end"), ("LD_D10", "90% decay", "start")):
+    for key, lab, anchor in (("LD_D50", "50% decay", "end"), ("LD_D20", "80% decay", "start")):
         if ld.get(key, "NA") != "NA":
             p.vline(float(ld[key]), f"{lab} {bp(ld[key])}", anchor=anchor)
     p.line(t["dist_mid"], t["mean_r2"], "var(--s1)", "mean r²", dots=True,
@@ -1015,7 +1025,7 @@ def section_ld(P):
     return ("<section><h2>Linkage scale</h2>"
             "<p>Correlation, across pools, of the allele frequencies of SNP pairs at increasing distance. Linked SNPs "
             "share their frequency differences between pools; with distance this falls to the baseline of "
-            "unlinked pairs. Beyond the 90% decay distance SNPs carry largely independent information, so windows "
+            "unlinked pairs. Beyond the 80% decay distance SNPs carry largely independent information, so windows "
             f"are not made narrower than that. Based on {compact(ld.get('LD_SNPS', 0))} SNPs.</p>"
             + p.svg("linkage disequilibrium decay")
             + f"<details><summary>Table</summary>{plain_table(t)}</details></section>")
@@ -1045,8 +1055,8 @@ def section_windows(P):
     refs = {}
     if "WINDOW_SNPS" in win:
         refs.setdefault(float(win["WINDOW_SNPS"]), []).append("SNP target")
-    if ld.get("LD_D10", "NA") != "NA":
-        refs.setdefault(float(ld["LD_D10"]), []).append("linkage scale")
+    if ld.get("LD_D20", "NA") != "NA":
+        refs.setdefault(float(ld["LD_D20"]), []).append("linkage scale")
     chosen = float(win["WINDOW"]) if "WINDOW" in win else None
     for i, (x, names) in enumerate(sorted(refs.items())):
         if chosen is not None and x == chosen:
@@ -1060,6 +1070,97 @@ def section_windows(P):
             "The chosen width is the larger of the SNP target and the linkage scale.</p>"
             + p.svg("window width") + status
             + "<ul>" + "".join(f"<li>{esc(l)}</li>" for l in lines) + "</ul></section>")
+
+
+GRID_WHY = {
+    "baseline": "The reference: every other run is compared with this one.",
+    "count": "Fewer false SNPs from sequencing errors, at the cost of rare alleles. Only higher counts are "
+             "tried: the error model sets the floor, and the grid cannot see errors (they do not follow depth).",
+    "lower": "A lower bound keeps more low-depth sites, which are often divergent haplotypes that map "
+             "poorly; a higher one drops more sites whose allele frequencies rest on few reads.",
+    "upper": "A lower bound cuts more collapsed repeats and duplications; a higher one keeps more sites.",
+    "fitted": "Fixed folds assume depth varies like read sampling; real coverage varies more, so fixed "
+              "folds can cut much more below the median than above it.",
+    "relative": "Depth that is low in every pool at the same place is a property of the region (divergent "
+                "haplotypes, mapping), not of one pool's library; only a pool low against the others there "
+                "has unreliable frequencies.",
+    "mode": "With a shared mask a site is lost in every pool when any one pool is out of bounds, so the "
+            "more pools, the more is lost, and most of it in the most diverse regions.",
+    "smooth": "Single bases flickering across a bound break the mask into fragments and drop sites "
+              "for no real reason.",
+    "check": "Not a candidate: shows what the accessibility mask (mappability, repeats, consensus depth) does.",
+    "combination": "The best accepted choice of each kind of setting, run together.",
+}
+
+
+def grid_run_table(P, runs, targets):
+    """One row per grid run: what it changes from the default, why it is tried, and the outcome."""
+    spec = read_tsv(os.path.join(os.path.dirname(P), "grid", "runs.tsv"))
+    if spec is None or "setting" not in spec or not (spec["setting"] == "baseline").any():
+        return ""
+    spec = spec.drop_duplicates("run", keep="last").astype(str)
+    base = spec[spec["setting"] == "baseline"].iloc[0]
+
+    def changes(r):
+        out = []
+        if r["mc"] != base["mc"]:
+            out.append(f"minimum allele count {r['mc']} (default {base['mc']})")
+        if r["method"] == "fitted":
+            out.append("depth bounds at the 0.5% and 99.5% points of a coverage model fitted to each pool, "
+                       "instead of fixed folds of the median")
+        elif r["method"] == "relative":
+            out.append(f"lower bound {r['min_fold']}× the depth of the other pools at the same place (1 kb bins), "
+                       "instead of the pool's genome-wide median: a region low in every pool is kept")
+        if r["method"] != "fitted":
+            if r["min_fold"] != base["min_fold"] and r["method"] != "relative":
+                out.append(f"lower depth bound {r['min_fold']}× the pool median (default {base['min_fold']}×)")
+            if r["max_fold"] != base["max_fold"]:
+                out.append(f"upper depth bound {r['max_fold']}× the pool median (default {base['max_fold']}×)")
+        if r["mode"] != base["mode"]:
+            out.append("a site out of bounds in one pool is masked in that pool only, not in every pool")
+        if r["smooth"] not in ("0", base["smooth"]):
+            out.append(f"depth judged on {r['smooth']} bp blocks instead of single bases")
+        if r["base"] != base["base"]:
+            out.append("accessibility mask reduced to gaps and excluded contigs")
+        if r["setting"] == "baseline":
+            return (f"accessibility mask; depth {base['min_fold']}–{base['max_fold']}× each pool's median, "
+                    f"a site out of bounds in any pool masked in all; minimum allele count {base['mc']}")
+        return "; ".join(out) or "–"
+
+    def why(r):
+        if r["setting"] in ("method", "method+mode"):
+            parts = [GRID_WHY.get(r["method"], "")] + ([GRID_WHY["mode"]] if r["mode"] != base["mode"] else [])
+            return " ".join(p for p in parts if p)
+        return GRID_WHY.get(r["setting"], "")
+
+    t = targets[0]
+    role = runs.set_index("run")["role"] if "role" in runs else pd.Series(dtype=str)
+    acc = runs.set_index("run")[f"acceptable_{t}"].astype(str) if f"acceptable_{t}" in runs else pd.Series(dtype=str)
+    rec = runs.set_index("run")[f"recommended_{t}"].astype(str) if f"recommended_{t}" in runs else pd.Series(dtype=str)
+    inc = runs.set_index("run")[f"max_increase_{t}"] if f"max_increase_{t}" in runs else pd.Series(dtype=float)
+    on = runs.set_index("run")[f"max_increase_on_{t}"].fillna("") if f"max_increase_on_{t}" in runs else pd.Series(dtype=str)
+
+    def outcome(run):
+        if rec.get(run) == "True":
+            return "chosen"
+        if role.get(run) == "reference":
+            return "reference"
+        if role.get(run) == "check":
+            return "check"
+        if run not in acc.index:
+            return "failed"
+        if acc.get(run) == "True":
+            return "accepted"
+        v = inc.get(run)
+        return f"rejected: {str(on.get(run, '')).replace('.rho_', ' vs ').replace('_', ' ')} +{float(v):.2f}" \
+            if v is not None and np.isfinite(float(v)) else "rejected"
+
+    rows = [{"run": r["run"].replace("_", " "), "changes from the default": changes(r),
+             "why it is tried": why(r), "outcome": outcome(r["run"])}
+            for _, r in spec.iterrows()]
+    return ("<p>What each run changes. Every run is the whole genome with one kind of setting changed from the "
+            "default; the combined run takes the best accepted choice of each kind.</p>"
+            + plain_table(pd.DataFrame(rows)))
 
 
 def section_grid(P):
@@ -1172,7 +1273,7 @@ def section_grid(P):
             "one keeping the most data is chosen. "
             + ("Diversity and FST are separate grenedalf runs, so each gets its own choice.</p>" if "fst" in targets
                else "The choice is made on diversity, a within-pool measure, and FST uses the same settings.</p>")
-            + failed_html + "".join(blocks)
+            + grid_run_table(P, runs, targets) + failed_html + "".join(blocks)
             + "<details><summary>Median |ρ| of each run, every covariate (absolute depth reported, not judged)</summary>"
             + heat_table(heat, list(heat.columns[1:]), lambda v: f"{v:.2f}",
                          vmax=max(float(np.nanmax(heat.iloc[:, 1:].to_numpy(dtype=float))), 0.1)) + "</details>"

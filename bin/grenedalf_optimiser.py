@@ -871,16 +871,16 @@ def cmd_windows(args):
     w_snps = int(ok["width"].iloc[0]) if len(ok) else int(grid["width"].iloc[-1])
     grid.to_csv(f"{args.out}.window_widths.tsv", sep="\t", index=False)
 
-    # Linkage scale from the ld step: SNPs closer than LD_D10 still carry correlated
+    # Linkage scale from the ld step: SNPs closer than LD_D20 still carry correlated
     # frequencies, so windows narrower than that are not independent of their neighbours.
     ld = {}
     if args.ld:
         with open(args.ld) as fh:
             ld = dict(line.strip().split("=", 1) for line in fh if "=" in line)
-    d10 = float(ld["LD_D10"]) if ld.get("LD_D10", "NA") not in ("NA", "nan") else None
+    d20 = float(ld["LD_D20"]) if ld.get("LD_D20", "NA") not in ("NA", "nan") else None
     rec = w_snps
-    if d10:
-        rec = max(w_snps, int(math.ceil(d10 / args.round) * args.round))
+    if d20:
+        rec = max(w_snps, int(math.ceil(d20 / args.round) * args.round))
 
     lines = [f"pilot table: {args.table} ({len(t):,} windows of {width:,} bp)",
              f"SNPs per callable bp: {density:.4f}",
@@ -889,11 +889,11 @@ def cmd_windows(args):
              f"width for >= {args.target_snps} SNPs in >= {args.target_fraction:.0%} of windows: {w_snps:,} bp"]
     if ld:
         lines.append(f"linkage scale (frequency correlation across pools): half decay {ld.get('LD_D50')} bp, "
-                     f"90% decay {ld.get('LD_D10')} bp")
-    if d10:
+                     f"80% decay {ld.get('LD_D20')} bp")
+    if d20:
         lines.append(f"recommended width: {rec:,} bp, stride {rec // 2:,} bp "
                      f"({'set by linkage scale' if rec > w_snps else 'set by SNP density'}); "
-                     f"about {rec / d10:.1f} independent segments per window")
+                     f"about {rec / d20:.1f} independent segments per window")
     else:
         lines.append(f"recommended width: {rec:,} bp, stride {rec // 2:,} bp (SNP density only)")
 
@@ -1322,8 +1322,10 @@ SNPs carry independent information. It depends on recombination, LD and the pool
 sampling, not on any biological contrast between pools.
 
 Outputs <out>.ld_decay.tsv (mean r2 per distance bin) and <out>.ld.params (LD_D50,
-LD_D10: distances at which the excess r2 has fallen to 50% and 10% of its value in the
-shortest bin)."""
+LD_D20: distances at which the excess r2 has fallen to 50% and 20% of its value in the
+shortest bin). 20% rather than 10%: where the excess has a long shallow tail (e.g. pools from
+separate experiments, or a cross), the 10% point sits far out on that tail and moves a lot
+with small changes in the baseline."""
 
 
 def cmd_ld(args):
@@ -1403,21 +1405,21 @@ def cmd_ld(args):
         x0, x1, y0, y1 = np.log10(mid[prev]), np.log10(mid[i]), rel[prev], rel[i]
         return 10 ** (x0 + (y0 - target) * (x1 - x0) / (y0 - y1)) if y0 != y1 else mid[i]
 
-    d50, d10 = decay_to(0.5), decay_to(0.1)
+    d50, d20 = decay_to(0.5), decay_to(0.2)
     tab = pd.DataFrame({"dist_from": edges[:-1].astype(int), "dist_to": edges[1:].astype(int),
                         "dist_mid": mid.round().astype(int), "pairs": n, "mean_r2": mean_r2.round(5),
                         "se": se.round(5), "excess_rel": np.round(rel, 4)})
     tab.to_csv(f"{args.out}.ld_decay.tsv", sep="\t", index=False)
     fmt = lambda v: "NA" if not np.isfinite(v) else str(int(round(v)))
-    write_params(f"{args.out}.ld.params", {"LD_D50": fmt(d50), "LD_D10": fmt(d10),
+    write_params(f"{args.out}.ld.params", {"LD_D50": fmt(d50), "LD_D20": fmt(d20),
                                            "LD_BASELINE_R2": round(baseline, 5), "LD_SNPS": len(pos)})
     print(tab.to_string(index=False))
     print(f"\nbaseline r2 {baseline:.4f} ({baseline_src})")
-    print(f"excess r2 over baseline halves by {fmt(d50)} bp and falls to 10% by {fmt(d10)} bp")
+    print(f"excess r2 over baseline halves by {fmt(d50)} bp and falls to 20% by {fmt(d20)} bp")
     if not np.isfinite(e0) or e0 <= 0:
         print("no excess correlation at short distances: no linkage scale estimated")
-    elif not np.isfinite(d10):
-        print(f"excess r2 had not fallen to 10% by {args.max_dist:,} bp; rerun with a larger --max-dist")
+    elif not np.isfinite(d20):
+        print(f"excess r2 had not fallen to 20% by {args.max_dist:,} bp; rerun with a larger --max-dist")
 
 
 # ---------------------------------------------------------------------------

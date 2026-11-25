@@ -136,9 +136,9 @@ awk -F'\t' '($2 % 100) && $3 - $2 > 1 {bad=1} END {exit bad}' "$D/smooth.poolA_L
 [[ $(wc -l < "$D/persample.sample_masks.tsv") -eq 6 ]] || fail "per-sample mask list"
 # Simulated LD scale is 2 kb (correlation exp(-d/2000)): r2 excess should be gone by a few kb
 source "$D/optimiser.ld.params"
-[[ $LD_D10 != NA && $LD_D10 -ge 1000 && $LD_D10 -le 8000 ]] || fail "LD_D10 $LD_D10 not near the simulated 2 kb scale"
+[[ $LD_D20 != NA && $LD_D20 -ge 500 && $LD_D20 -le 8000 ]] || fail "LD_D20 $LD_D20 not near the simulated 2 kb scale"
 source "$D/optimiser.windows.params"
-[[ $WINDOW -ge $LD_D10 ]] || fail "window $WINDOW narrower than the linkage scale $LD_D10"
+[[ $WINDOW -ge $LD_D20 ]] || fail "window $WINDOW narrower than the linkage scale $LD_D20"
 
 # X simulated at 0.6-0.8x autosome depth (mixed-sex pools): separate run, X pool size = 400 x ratio.
 # +-15%: the simulated X is only 150 kb (150 bins, ~30 independent depth blocks); a real X has tens of thousands

@@ -43,9 +43,12 @@ haplotype differs between A and B the same way. So the correlation (r², across 
 of two SNPs' centred frequencies is high when they are close, and falls with distance
 to a baseline for unlinked SNPs. That baseline is about 1/(pools − 1) plus sampling
 noise, and the tool estimates it from SNP pairs on different chromosomes or far apart.
-`LD_D50` and `LD_D10` are the distances at which the excess r² over baseline has fallen
-to 50% and 10%. SNPs closer than `LD_D10` are not independent observations, so narrower
-windows mostly repeat their neighbours. `width / LD_D10` is roughly the number of
+`LD_D50` and `LD_D20` are the distances at which the excess r² over baseline has fallen
+to 50% and 20%. SNPs closer than `LD_D20` are not independent observations, so narrower
+windows mostly repeat their neighbours. The cut is at 20%, not 10%, because some data have
+a long shallow tail (pools from separate experiments, or a cross) on which the 10% point
+moves a lot with small changes in the baseline: on 16 farm and F3-cross pools together it
+was 58 kb against 8 kb at 20%, while on six field pools both were under 1 kb. `width / LD_D20` is roughly the number of
 independent segments in each window. That number, scaled to the whole genome, also
 gives the effective number of independent tests downstream.
 
@@ -187,7 +190,7 @@ per-base arrays and the GenMap bedGraph.
 | `depth_thresholds.tsv` | Per pool and chromosome class: median, quantiles, bounds, fraction kept |
 | `min_count.tsv` | Expected error-only sites per Mb for counts 1–8, per pool |
 | `depthmask_summary.tsv` | Accessible bases lost to each pool's bounds, and to the shared mask |
-| `ld_decay.tsv`, `ld.params` | r² against distance; LD_D50, LD_D10 |
+| `ld_decay.tsv`, `ld.params` | r² against distance; LD_D50, LD_D20 |
 | `windows.txt`, `window_widths.tsv` | SNP density, callable fraction, recommended width, mask check |
 | `assess_runs.tsv` | Per grid run: callable bp, SNPs per pool and pair, median \|ρ\| of each statistic with relative depth, depth imbalance, callable fraction and depth, and for diversity and FST: data kept, largest increase over the default run, accepted, chosen |
 | `assess_stats.tsv` | The same per statistic column (each pool, each pair) |
