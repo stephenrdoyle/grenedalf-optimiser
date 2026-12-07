@@ -159,6 +159,10 @@ for run in autosomes X mito; do
     grep -q -- "--out-dir \$OUTDIR/$run " "$D/grenedalf_commands.sh" || fail "no $run run in grenedalf_commands.sh"
 done
 grep -q -- "--pool-sizes $D/optimiser.x_pool_sizes.tsv" "$D/grenedalf_commands.sh" || fail "X run without X pool sizes"
+[[ $(grep -c "^grenedalf frequency" "$D/grenedalf_commands.sh") -eq $(grep -c "^grenedalf fst" "$D/grenedalf_commands.sh") ]] \
+    || fail "not one grenedalf frequency run per chromosome class"
+awk '/^grenedalf frequency/ {n++} n == 1' "$D/grenedalf_commands.sh" | awk '/file-prefix/ {print; exit} 1' \
+    | grep -q -- "--filter-mask-total-bed" || fail "grenedalf frequency without the mask"
 bash -n "$D/grenedalf_commands.sh" || fail "grenedalf_commands.sh is not valid bash"
 # No Tajima's D: every diversity command has --no-tajima-d, and there is no separate Tajima's D run
 [[ $(grep -c "grenedalf diversity" "$D/grenedalf_commands.sh") -eq $(grep -c -- "--no-tajima-d" "$D/grenedalf_commands.sh") ]] \

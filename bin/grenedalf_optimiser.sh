@@ -343,6 +343,10 @@ step_check() {
                    --pool-sizes --no-tajima-d ${REGION:+--filter-region}; do
             if ! grep -q -- "$opt" <<<"$help"; then bad "grenedalf diversity has no $opt"; missing_opts=1; fi
         done
+        help=$("$GRENEDALF" frequency --help 2>&1)
+        for opt in --filter-mask-total-bed --filter-mask-samples-bed-list; do
+            if ! grep -q -- "$opt" <<<"$help"; then bad "grenedalf frequency has no $opt"; missing_opts=1; fi
+        done
         [[ $missing_opts == 0 ]] && ok "grenedalf options present ($(grep -o -m1 -E 'v?[0-9]+\.[0-9]+\.[0-9]+' <<<"$("$GRENEDALF" --version 2>&1)" || echo "version unknown"))"
     fi
 

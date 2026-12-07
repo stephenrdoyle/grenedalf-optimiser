@@ -32,7 +32,7 @@ each pool, and FST uses the same settings (see below for why FST is not judged).
 | `quantize`, `depthmask` | mosdepth | Applies the per-pool bounds as BED masks. grenedalf has only one global depth filter, so per-pool bounds have to go in as masks. `shared` mode (default) merges them, so every pool is called at exactly the same sites. `per-sample` keeps more sites at the cost of uneven missingness; the grid tests both. |
 | `pilot` | grenedalf | The whole genome with the recommended settings. **Linkage scale** (`ld`): how far apart two SNPs have to be before their allele frequencies vary independently across pools (an LD decay for pool-seq, no phasing needed). **Window width**: wide enough for `TARGET_SNPS` SNPs in 90% of windows, and no narrower than the linkage scale. Also checks that grenedalf applied the mask the right way round. |
 | `grid` | grenedalf | The whole genome rerun with one setting changed at a time from the default: minimum count +1 (the error-model count is a floor, since false SNPs from sequencing errors do not follow depth and the grid cannot see them), lower and upper depth folds, fitted bounds, bounds relative to the other pools (`relative_bounds`: a pool is masked where its depth is below MIN_FOLD × the median of all pools there, so low depth shared by every pool, usually divergent and often diverse regions, is kept above an absolute floor of REL_FLOOR_FOLD × median), per-sample masks (and each with fitted or relative bounds), depth judged on 100 bp blocks (`smoothed_masks`), and, as a check, no accessibility mask. `assess` compares each run with the default run, **statistic by statistic**, on diversity (θπ, θW per pool): a run is accepted only if none of the statistics depends more on relative depth or callable fraction than in the default run, beyond a tolerance. Then `combine` builds one more run from the best accepted choices, judged by the same rule. The accepted run keeping the most data is chosen, for diversity and FST alike. FST's dependence is reported, not judged (`JUDGE_FST=1` judges it, with its own choice). |
-| `params` | – | `OUT/params.sh`, and `OUT/grenedalf_commands.sh`: ready-to-run grenedalf commands with every chosen value filled in, the diversity and FST commands each with their own settings, one run per chromosome class (nuclear, or autosomes + X, plus mitochondrion). |
+| `params` | – | `OUT/params.sh`, and `OUT/grenedalf_commands.sh`: ready-to-run grenedalf commands with every chosen value filled in, the diversity and FST commands each with their own settings, and `grenedalf frequency` with the FST masks, one run per chromosome class (nuclear, or autosomes + X, plus mitochondrion). |
 | `report` | – | `OUT/optimiser_report.html`: every step's results on one page (see below). |
 
 ### The linkage scale
@@ -197,10 +197,11 @@ per-base arrays and the GenMap bedGraph.
 | `OUT/params.sh` | Settings and masks for the full grenedalf runs (`DIVERSITY_*`, `FST_*`) |
 | `OUT/optimiser_report.html` | The report |
 
-Downstream, drop windows with fewer than `MIN_SNPS` passed SNPs. Note that
-`grenedalf frequency` applies no sample filters, so a script reading the frequency
-table has to apply `FST_TOTAL_MASK_BED`, `FST_MIN_COUNT` and the depth bounds itself (the `ld`
-step does this).
+Downstream, drop windows with fewer than `MIN_SNPS` passed SNPs.
+`grenedalf_commands.sh` also runs `grenedalf frequency` (per-site allele counts and depth,
+for between-pool tests) with the FST masks, so the depth bounds are applied and masked sites
+come out as missing. `grenedalf frequency` has no minimum count or depth filters, so a script
+reading the table has to apply `FST_MIN_COUNT` itself (the `ld` step does this).
 
 ## Check before trusting the first run
 

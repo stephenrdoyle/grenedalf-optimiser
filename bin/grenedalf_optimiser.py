@@ -1241,6 +1241,24 @@ def cmd_commands(args):
                   f"--out-dir $OUTDIR/{key} --file-prefix {key}_"]
             L.append(" \\\n    ".join(c))
             L.append("")
+        # Per-site allele counts and depths for between-pool tests, masked as for FST. grenedalf
+        # frequency takes masks but no minimum count or depth filters: the depth bounds reach it
+        # through the masks, the minimum count has to be applied downstream.
+        fstat = "fst" if "fst" in per_stat else "diversity"
+        mask_bed, smasks, _, _ = per_stat[fstat]
+        c = ["grenedalf frequency"] + [f"--sam-path {b}" for b in args.bam]
+        c += [f"--reference-genome-fai {args.fai}",
+              f"--sam-min-map-qual {args.map_qual} --sam-min-base-qual {args.base_qual}",
+              f"--filter-mask-total-bed {mask_bed}"]
+        if smasks:
+            c.append(f"--filter-mask-samples-bed-list {smasks}")
+        c += ["--write-sample-counts --write-sample-read-depth",
+              "--separator-char tab --compress --threads $THREADS",
+              f"--out-dir $OUTDIR/{key} --file-prefix {key}_"]
+        L.append(f"# allele counts per site ({fstat} masks; masked sites are written as missing). "
+                 f"Apply minimum count {settings[fstat]['mc']} downstream.")
+        L.append(" \\\n    ".join(c))
+        L.append("")
     if args.min_snps:
         L.append(f"# Downstream: drop windows with fewer than {args.min_snps} passed SNPs (total.passed).")
     out = os.path.join(args.out_dir, "grenedalf_commands.sh")
